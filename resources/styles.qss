@@ -1,0 +1,33 @@
+QMainWindow {
+    background-color: #F1F8F4;
+}
+
+#Sidebar {
+    background-color: #1B5E20;
+}
+
+QPushButton {
+    background-color: transparent;
+    color: white;
+    border: none;
+    padding: 12px;
+    text-align: left;
+    font-size: 14px;
+}
+
+QPushButton:hover {
+    background-color: #2E7D32;
+}
+
+QPushButton:checked {
+    background-color: #43A047;
+}
+
+#TopBar {
+    background-color: white;
+    border-bottom: 1px solid #E0E0E0;
+}
+
+QLabel {
+    color: #212121;
+}
