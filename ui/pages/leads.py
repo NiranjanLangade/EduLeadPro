@@ -2,9 +2,11 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel,
     QPushButton, QHBoxLayout,
     QLineEdit, QTableWidget,
-    QTableWidgetItem
+    QTableWidgetItem, QComboBox,
+    QMessageBox
 )
-
+from PySide6.QtCore import Qt
+from ui.pages.lead_profile import LeadProfileDialog
 from database.models import LeadModel
 
 
@@ -20,67 +22,99 @@ class LeadsPage(QWidget):
         title.setStyleSheet("font-size: 22px; font-weight: bold;")
         layout.addWidget(title)
 
-        # Add Lead Form
-        form_layout = QHBoxLayout()
+        # Top Bar
+        top_bar = QHBoxLayout()
 
-        self.name_input = QLineEdit()
-        self.name_input.setPlaceholderText("Name")
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Search by Name or Phone")
+        self.search_input.textChanged.connect(self.load_data)
 
-        self.phone_input = QLineEdit()
-        self.phone_input.setPlaceholderText("Phone")
+        top_bar.addWidget(self.search_input)
 
-        self.course_input = QLineEdit()
-        self.course_input.setPlaceholderText("Course")
-
-        self.source_input = QLineEdit()
-        self.source_input.setPlaceholderText("Source")
-
-        add_btn = QPushButton("Add Lead")
-        add_btn.clicked.connect(self.add_lead)
-
-        form_layout.addWidget(self.name_input)
-        form_layout.addWidget(self.phone_input)
-        form_layout.addWidget(self.course_input)
-        form_layout.addWidget(self.source_input)
-        form_layout.addWidget(add_btn)
-
-        layout.addLayout(form_layout)
+        layout.addLayout(top_bar)
 
         # Table
         self.table = QTableWidget()
+        self.table.setColumnCount(9)
+        self.table.setHorizontalHeaderLabels([
+            "ID", "Name", "Phone", "Course",
+            "Source", "Status", "Priority",
+            "Counselor", "Actions"
+        ])
+        self.table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.table)
+        self.table.cellDoubleClicked.connect(self.open_profile)
+
 
         self.load_data()
 
-    def add_lead(self):
-        name = self.name_input.text()
-        phone = self.phone_input.text()
-        course = self.course_input.text()
-        source = self.source_input.text()
-
-        if name and phone:
-            self.model.add_lead(name, phone, course, source)
-            self.load_data()
-
-            self.name_input.clear()
-            self.phone_input.clear()
-            self.course_input.clear()
-            self.source_input.clear()
-
     def load_data(self):
-        leads = self.model.get_all_leads()
+        search_text = self.search_input.text()
+        leads = self.model.get_all_leads(search_text)
 
         self.table.setRowCount(len(leads))
-        self.table.setColumnCount(8)
-        self.table.setHorizontalHeaderLabels([
-            "ID", "Name", "Phone", "Course",
-            "Source", "Status", "Priority", "Counselor"
-        ])
 
         for row_index, lead in enumerate(leads):
-            for col_index in range(8):
+
+            # Normal Fields
+            for col_index in range(5):
                 self.table.setItem(
                     row_index,
                     col_index,
                     QTableWidgetItem(str(lead[col_index]))
                 )
+
+            # Status Dropdown
+            status_combo = QComboBox()
+            status_combo.addItems(["New", "Contacted", "Interested", "Joined"])
+            status_combo.setCurrentText(lead[5])
+            status_combo.currentTextChanged.connect(
+                lambda value, lid=lead[0]: self.model.update_lead(lid, status=value)
+            )
+            self.table.setCellWidget(row_index, 5, status_combo)
+
+            # Priority Dropdown
+            priority_combo = QComboBox()
+            priority_combo.addItems(["Cold", "Warm", "Hot"])
+            priority_combo.setCurrentText(lead[6])
+            priority_combo.currentTextChanged.connect(
+                lambda value, lid=lead[0]: self.model.update_lead(lid, priority=value)
+            )
+            self.table.setCellWidget(row_index, 6, priority_combo)
+
+            # Counselor
+            self.table.setItem(
+                row_index, 7,
+                QTableWidgetItem(str(lead[7] if lead[7] else ""))
+            )
+
+            # Delete Button
+            delete_btn = QPushButton("Delete")
+            delete_btn.clicked.connect(
+                lambda _, lid=lead[0]: self.delete_lead(lid)
+            )
+            self.table.setCellWidget(row_index, 8, delete_btn)
+
+    def delete_lead(self, lead_id):
+        reply = QMessageBox.question(
+            self,
+            "Confirm Delete",
+            "Are you sure you want to delete this lead?",
+            QMessageBox.Yes | QMessageBox.No
+        )
+
+        if reply == QMessageBox.Yes:
+            self.model.delete_lead(lead_id)
+            self.load_data()
+
+    def open_profile(self, row, column):
+        lead_id = int(self.table.item(row, 0).text())
+        leads = self.model.get_all_leads()
+
+        for lead in leads:
+            if lead[0] == lead_id:
+                dialog = LeadProfileDialog(lead, self.model)
+            if dialog.exec():
+                self.load_data()
+            break
+
